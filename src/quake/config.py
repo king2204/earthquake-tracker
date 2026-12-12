@@ -17,7 +17,8 @@ class Settings(BaseSettings):
 
     min_magnitude: float = 2.5  # catalog scope
     alert_min_magnitude: float = 5.0
-    alert_radius_km: float = 1000.0
+    # 1,000 km would have missed the 2025-03-28 M7.7 that shook Bangkok from 1,034 km away.
+    alert_radius_km: float = 1500.0
     alert_center_lat: float = 13.7563  # Bangkok
     alert_center_lon: float = 100.5018
     alert_window_hours: int = 24  # only quakes this recent can alert, so a backfill never alerts
