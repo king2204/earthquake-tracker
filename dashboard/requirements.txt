@@ -1,0 +1,6 @@
+# Streamlit Community Cloud installs only this file (it sits next to the entrypoint, dashboard/app.py).
+# Pinned to the versions in uv.lock that the dashboard tests run against; keep them in step.
+streamlit==1.68.0
+psycopg[binary]==3.3.10
+pandas==3.1.2
+plotly==7.2.0
