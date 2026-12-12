@@ -32,15 +32,16 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = load_settings()
-    client = UsgsClient(settings.usgs_base_url, settings.user_agent)
 
     with db.connect(settings.database_url.get_secret_value()) as conn:
         if args.command == "migrate":
             log.info("applied migrations: %s", db.migrate(conn) or "none (up to date)")
         elif args.command == "backfill":
+            client = UsgsClient(settings.usgs_base_url, settings.user_agent)
             report = backfill.run_backfill(conn, client, settings, args.start, args.end, force=args.force)
             log.info("backfill finished: %s", report)
         elif args.command == "ingest":
+            client = UsgsClient(settings.usgs_base_url, settings.user_agent)
             log.info("ingest finished: %s", ingest.run_incremental(conn, client, settings))
         elif args.command == "alert":
             notifiers = notify.build_notifiers(settings)
