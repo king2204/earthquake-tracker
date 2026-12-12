@@ -83,6 +83,19 @@ def test_discord_gives_up_after_max_attempts(mocked: responses.RequestsMock) -> 
     assert sleeps == [1.5, 1.5]  # no pointless wait after the last attempt
 
 
+def test_discord_retry_after_longer_than_a_minute_fails_without_waiting(
+    mocked: responses.RequestsMock,
+) -> None:
+    mocked.post(WEBHOOK, status=429, json={"retry_after": 1800.0, "global": True})
+    sleeps: list[float] = []
+
+    with pytest.raises(NotifyError, match="429"):
+        DiscordNotifier(WEBHOOK, sleep=sleeps.append).send(make_event())
+
+    assert len(mocked.calls) == 1
+    assert sleeps == []
+
+
 def test_discord_429_without_retry_after_fails_without_waiting(mocked: responses.RequestsMock) -> None:
     mocked.post(WEBHOOK, status=429, body="<html>Access denied</html>", content_type="text/html")
     sleeps: list[float] = []

@@ -124,6 +124,38 @@ def test_429_honours_retry_after_seconds(mocked, client: UsgsClient, sleeps: lis
     assert sleeps == [7.0]
 
 
+def test_retry_after_longer_than_a_minute_fails_without_waiting(
+    mocked, client: UsgsClient, sleeps: list[float]
+) -> None:
+    mocked.get(QUERY, status=429, headers={"Retry-After": "3600"})
+
+    with pytest.raises(UsgsError, match="asks to wait 3600 s") as exc:
+        list(client.iter_features(starttime="2026-11-01"))
+
+    assert exc.value.status == 429
+    assert len(mocked.calls) == 1
+    assert sleeps == []
+
+
+def test_non_json_200_body_is_retried(mocked, client: UsgsClient, sleeps: list[float], usgs_json) -> None:
+    mocked.get(QUERY, body="<html>maintenance</html>", content_type="text/html")
+    mocked.get(QUERY, json=usgs_json("query_page.json"))
+
+    assert len(list(client.iter_features(starttime="2026-11-01"))) == 3
+    assert len(mocked.calls) == 2
+    assert sleeps == [2.0]
+
+
+def test_non_json_200_body_fails_after_max_attempts(mocked, sleeps: list[float]) -> None:
+    mocked.get(QUERY, body='{"type": "FeatureCollection", "feat', content_type="application/json")
+    client = UsgsClient(BASE, "quake-test/1.0", max_attempts=2, sleep=sleeps.append)
+
+    with pytest.raises(UsgsError, match="not JSON"):
+        list(client.iter_features(starttime="2026-11-01"))
+
+    assert len(mocked.calls) == 2
+
+
 def test_429_honours_retry_after_http_date(
     mocked, client: UsgsClient, sleeps: list[float], usgs_json
 ) -> None:

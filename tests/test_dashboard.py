@@ -74,6 +74,8 @@ def test_kpis_on_an_empty_database(conn: psycopg.Connection) -> None:
 def test_deleted_events_and_other_event_types_never_show(conn: psycopg.Connection, insert_quake) -> None:
     insert_quake("deleted", time=ago(hours=1), mag=7.5, lat=16.0, lon=100.5, status="deleted")
     insert_quake("blast", time=ago(hours=1), mag=3.0, lat=16.0, lon=100.5, type="quarry blast")
+    # Stored events stay stored after a downgrade below 2.5, but the page shows M2.5+ only.
+    insert_quake("downgraded", time=ago(hours=1), mag=2.3, lat=16.0, lon=100.5)
 
     assert queries.kpis(conn)["total"] == 0
     assert queries.kpis(conn)["largest"] is None

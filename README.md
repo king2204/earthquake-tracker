@@ -127,6 +127,12 @@ Without `TEST_DATABASE_URL` the database tests are skipped locally and fail in C
 - **A run failed.** Failed runs are recorded in `ingest_runs` with their error and listed under Pipeline
   health on the dashboard; the Actions log has the full traceback. Writes are idempotent, so re-running
   (`gh workflow run ingest.yml`) is safe.
+- **Catching up after a long outage.** The first run after weeks offline reads every update since its
+  watermark, at every magnitude. If that outgrows the 20-minute job timeout, run `uv run quake ingest` once
+  from your machine with `DATABASE_URL` set to the pooler URL; there is no timeout there.
+- **One backfill at a time.** Ingest and Backfill share a concurrency group so they never write at once,
+  and GitHub keeps only one pending run per group: a second queued backfill can be replaced by the next
+  hourly ingest. Start another backfill only after the running one finishes.
 
 ## Insights
 

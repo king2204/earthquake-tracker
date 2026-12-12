@@ -93,7 +93,6 @@ class Planned:
     quake: Quake
     canonical: str  # earthquakes.event_id this version is written to
     absorbed: frozenset[str]  # other stored rows that are the same event and must merge into it
-    known: bool  # True if the quake reached a row: by its own id, or by a claim USGS confirmed
 
 
 def find_owners(
@@ -162,9 +161,9 @@ def plan_canonical(
         for other in reached - {canonical}:
             merged_into[other] = canonical
         assigned[quake.id] = canonical
-        steps.append((quake, canonical, frozenset(reached_stored - {canonical}), bool(reached)))
+        steps.append((quake, canonical, frozenset(reached_stored - {canonical})))
     # A later quake can fold an earlier quake's row into another one: write where it ended up.
-    return [Planned(quake, follow(canonical), absorbed, known) for quake, canonical, absorbed, known in steps]
+    return [Planned(quake, follow(canonical), absorbed) for quake, canonical, absorbed in steps]
 
 
 def _claimable_rows(quake: Quake, alias_map: Mapping[str, str]) -> Iterator[str]:
@@ -180,29 +179,31 @@ def upsert_batch(
     keep_raw: bool,
     resolve: Callable[[str], str | None],
 ) -> UpsertResult:
-    """Write one batch atomically (`with conn.transaction()`).
+    """Write one batch in one transaction.
 
-    1 read for aliases (with each row's preferred_id), find_owners() (calls `resolve`, normally
-    UsgsClient.resolve, only for rows a quake lists under another id that the batch cannot answer),
-    plan_canonical(), merge absorbed rows (repoint aliases, move revisions and alert_log rows, delete
-    the absorbed earthquakes rows), 1 read for stored `updated`, then executemany: insert/update
-    earthquakes only when incoming updated > stored updated (several versions of one event in a batch
-    -> newest wins), add each kept quake's own (preferred) id to event_aliases (associated ids live
-    only in the `ids` column), insert one earthquake_revisions row per accepted version, and (when
-    keep_raw) raw_events rows for every feature that was not skipped. Events with no stored row are
-    skipped when mag < min_mag or mag is null; stored events are always applied, so a downgrade below
-    min_mag or a deletion still lands.
+    First, outside the transaction so no transaction waits on the network: 1 read for aliases (with
+    each row's preferred_id), find_owners() (calls `resolve`, normally UsgsClient.resolve, only for
+    rows a quake lists under another id that the batch cannot answer) and plan_canonical(). This
+    assumes one writer at a time (the workflows share a concurrency group). Then, in the transaction:
+    merge absorbed rows (repoint aliases, move revisions and alert_log rows, delete the absorbed
+    earthquakes rows), 1 read for stored `updated`, then executemany: insert/update earthquakes only
+    when incoming updated > stored updated (several versions of one event in a batch -> newest wins),
+    add each kept quake's own (preferred) id to event_aliases (associated ids live only in the `ids`
+    column), insert one earthquake_revisions row per row written (its newest version in the batch),
+    and (when keep_raw) raw_events rows for every feature that was not skipped. Events with no stored
+    row are skipped when mag < min_mag or mag is null; stored events are always applied, so a
+    downgrade below min_mag or a deletion still lands.
     """
     if not quakes:
         return UpsertResult()
-    with conn.transaction():
-        all_ids = list({i for quake in quakes for i in quake.ids})
-        found = conn.execute(SELECT_ALIASES, (all_ids,)).fetchall()
-        alias_map = {alias_id: event_id for alias_id, event_id, _ in found}
-        preferred = {event_id: preferred_id for _, event_id, preferred_id in found}
-        owners = find_owners(quakes, alias_map, preferred, resolve)
-        plans = plan_canonical(quakes, alias_map, preferred, owners)
+    all_ids = list({i for quake in quakes for i in quake.ids})
+    found = conn.execute(SELECT_ALIASES, (all_ids,)).fetchall()
+    alias_map = {alias_id: event_id for alias_id, event_id, _ in found}
+    preferred = {event_id: preferred_id for _, event_id, preferred_id in found}
+    owners = find_owners(quakes, alias_map, preferred, resolve)
+    plans = plan_canonical(quakes, alias_map, preferred, owners)
 
+    with conn.transaction():
         merges = [{"loser": loser, "winner": p.canonical} for p in plans for loser in sorted(p.absorbed)]
         cur = conn.cursor()
         if merges:
@@ -226,7 +227,7 @@ def upsert_batch(
         for canonical, batch_versions in versions.items():
             newest = max(batch_versions, key=lambda q: q.updated)
             old = stored.get(canonical)  # (updated, ids) of the stored row; None for a new event
-            # Decided on the stored row, not Planned.known: a new event seen twice in one batch is still new.
+            # Decided on the stored row: a new event seen twice in one batch is still new.
             if old is None and (newest.mag is None or newest.mag < min_mag):
                 counts["skipped"] += len(batch_versions)
                 continue

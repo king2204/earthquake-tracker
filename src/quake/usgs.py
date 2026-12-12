@@ -12,6 +12,7 @@ import requests
 log = logging.getLogger(__name__)
 
 RETRYABLE_ERRORS = (requests.ConnectionError, requests.Timeout, requests.exceptions.ChunkedEncodingError)
+MAX_RETRY_AFTER_S = 60.0  # a longer wait is left to the next hourly run instead of stalling this one
 
 
 class UsgsError(RuntimeError):
@@ -98,20 +99,35 @@ class UsgsClient:
                 self._wait(attempt, None, f"{type(exc).__name__}: {exc}")
                 continue
             if response.status_code == 429 or response.status_code >= 500:
+                retry_after = _retry_after(response)
+                if retry_after is not None and retry_after > MAX_RETRY_AFTER_S:
+                    raise UsgsError(
+                        f"USGS /{endpoint} HTTP {response.status_code} asks to wait {retry_after:.0f} s; "
+                        "leaving it to the next run",
+                        response.status_code,
+                    )
                 if attempt >= self.max_attempts:
                     raise UsgsError(
                         f"USGS /{endpoint} still failing after {attempt} attempts: "
                         f"HTTP {response.status_code} {_error_text(response)}",
                         response.status_code,
                     )
-                self._wait(attempt, _retry_after(response), f"HTTP {response.status_code}")
+                self._wait(attempt, retry_after, f"HTTP {response.status_code}")
                 continue
             if response.status_code != 200:
                 raise UsgsError(
                     f"USGS /{endpoint} HTTP {response.status_code}: {_error_text(response)} ({response.url})",
                     response.status_code,
                 )
-            body = response.json()
+            try:
+                body = response.json()
+            except ValueError:  # a cut-off body, or an HTML page a proxy served with 200
+                if attempt >= self.max_attempts:
+                    raise UsgsError(
+                        f"USGS /{endpoint} kept returning a body that is not JSON ({response.url})", 200
+                    ) from None
+                self._wait(attempt, None, "body is not JSON")
+                continue
             metadata = body.get("metadata") or {}
             if metadata.get("status", 200) != 200:
                 raise UsgsError(

@@ -99,26 +99,26 @@ def stale_pair(usgs_json) -> tuple[Quake, Quake]:
 def test_plan_new_event_is_its_own_row() -> None:
     [planned] = plan(quake("us1", ids=("at1",)))
 
-    assert (planned.canonical, planned.absorbed, planned.known) == ("us1", frozenset(), False)
+    assert (planned.canonical, planned.absorbed) == ("us1", frozenset())
 
 
 def test_plan_own_id_reaches_its_stored_row() -> None:
     [planned] = plan(quake("ak2"), aliases={"us1": "us1", "ak2": "us1"}, preferred={"us1": "ak2"})
 
-    assert (planned.canonical, planned.absorbed, planned.known) == ("us1", frozenset(), True)
+    assert (planned.canonical, planned.absorbed) == ("us1", frozenset())
 
 
 def test_plan_claims_a_row_usgs_files_under_the_quake() -> None:
     [planned] = plan(quake("ak2", ids=("us1",)), aliases={"us1": "us1"}, owners={"us1": "ak2"})
 
-    assert (planned.canonical, planned.absorbed, planned.known) == ("us1", frozenset(), True)
+    assert (planned.canonical, planned.absorbed) == ("us1", frozenset())
 
 
 @pytest.mark.parametrize("owner", ["us1", "nc9", None])
 def test_plan_never_claims_a_row_usgs_files_elsewhere(owner: str | None) -> None:
     [planned] = plan(quake("pr2", ids=("us1",)), aliases={"us1": "us1"}, owners={"us1": owner})
 
-    assert (planned.canonical, planned.absorbed, planned.known) == ("pr2", frozenset(), False)
+    assert (planned.canonical, planned.absorbed) == ("pr2", frozenset())
 
 
 def test_plan_asks_about_the_rows_current_preferred_id() -> None:
@@ -156,8 +156,8 @@ def test_plan_conflict_pair_in_one_batch_stays_apart(reverse: bool) -> None:
 def test_plan_later_version_reaches_the_same_row() -> None:
     first, second = plan(quake("x1"), quake("x1", minutes=5))
 
-    assert (first.canonical, first.known) == ("x1", False)
-    assert (second.canonical, second.known) == ("x1", True)
+    assert first.canonical == "x1"
+    assert second.canonical == "x1"
 
 
 def test_plan_earlier_version_follows_a_later_merge() -> None:

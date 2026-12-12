@@ -40,6 +40,7 @@ jobs:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
       - name: Prune raw events older than 30 days
+        if: ${{ !cancelled() }} # a failed alert must not stop raw_events from being pruned
         run: uv run --no-sync quake prune-raw
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}

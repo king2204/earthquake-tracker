@@ -31,7 +31,7 @@ def _frame(
 
 
 def kpis(conn: psycopg.Connection) -> dict[str, Any]:
-    """Headline numbers. `total` (every stored earthquake) doubles as the empty-database check;
+    """Headline numbers. `total` (every stored M2.5+ earthquake) doubles as the empty-database check;
     `last_ingest` is when the last successful hourly run finished (UTC, None if there was none);
     `largest` is the biggest quake of the last 7 days as {mag, place, time_utc7}, or None."""
     cur = conn.cursor(row_factory=dict_row)
@@ -43,14 +43,14 @@ def kpis(conn: psycopg.Connection) -> dict[str, Any]:
                (select max(finished_at) from ingest_runs
                 where mode = 'incremental' and status = 'succeeded') as last_ingest
         from earthquakes
-        where type = 'earthquake' and status <> 'deleted'
+        where type = 'earthquake' and status <> 'deleted' and mag >= 2.5
         """
     ).fetchall()
     largest = cur.execute(
         """
         select mag::float8 as mag, place, time at time zone 'Asia/Bangkok' as time_utc7
         from earthquakes
-        where type = 'earthquake' and status <> 'deleted' and mag is not null
+        where type = 'earthquake' and status <> 'deleted' and mag >= 2.5
           and time >= now() - interval '7 days'
         order by mag desc, time desc
         limit 1
@@ -85,7 +85,7 @@ def near_bangkok(conn: psycopg.Connection) -> pd.DataFrame:
                e.depth_km, st_y(e.geom::geometry) as lat, st_x(e.geom::geometry) as lon,
                st_distance(e.geom, b.geog) / 1000 as distance_km, e.url
         from earthquakes e cross join bangkok b
-        where e.type = 'earthquake' and e.status <> 'deleted'
+        where e.type = 'earthquake' and e.status <> 'deleted' and e.mag >= 2.5
           and e.time >= now() - make_interval(days => %(days)s)
           and st_dwithin(e.geom, b.geog, %(radius_m)s)
         order by e.time desc
@@ -101,7 +101,7 @@ def magnitude_bins(conn: psycopg.Connection) -> pd.DataFrame:
         """
         select (floor(mag * 2) / 2)::float8 as mag_bin, count(*) as events
         from earthquakes
-        where type = 'earthquake' and status <> 'deleted' and mag is not null
+        where type = 'earthquake' and status <> 'deleted' and mag >= 2.5
         group by 1
         order by 1
         """,

@@ -18,6 +18,7 @@ LINE_PUSH_URL = "https://api.line.me/v2/bot/message/push"
 LINE_MAX_CHARS = 5000  # LINE text message limit
 DISCORD_MAX_CHARS = 2000  # Discord message content limit
 TIMEOUT_S = 10.0
+MAX_RETRY_AFTER_S = 60.0  # a longer rate-limit wait is left to the next hourly run
 THAI_TIME = timezone(timedelta(hours=7))  # Thailand has no daylight saving time
 EVENT_PAGE_URL = "https://earthquake.usgs.gov/earthquakes/eventpage/{}"
 
@@ -59,7 +60,7 @@ class DiscordNotifier:
         while True:
             resp = _post(self._session, self._webhook_url, self.channel, json=payload)
             delay = _retry_after(resp) if resp.status_code == 429 else None
-            if delay is None or attempt >= self._max_attempts:
+            if delay is None or delay > MAX_RETRY_AFTER_S or attempt >= self._max_attempts:
                 break
             log.warning("discord rate limited; retrying in %.2f s", delay)
             self._sleep(delay)
@@ -124,7 +125,7 @@ def format_text(event: AlertEvent) -> str:
         f"M{event.mag:.1f} earthquake — {place}",
         f"{event.distance_km:,.0f} km from Bangkok · {depth}",
         f"{event.time.astimezone(THAI_TIME):%Y-%m-%d %H:%M} Thai time (UTC+7)",
-        EVENT_PAGE_URL.format(event.preferred_id),
+        event.url or EVENT_PAGE_URL.format(event.preferred_id),
     ]
     if event.tsunami:
         lines.insert(1, "USGS tsunami flag is set: check official tsunami warnings")

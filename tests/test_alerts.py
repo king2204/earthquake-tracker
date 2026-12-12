@@ -208,8 +208,12 @@ def test_format_text() -> None:
         "M5.6 earthquake — 52 km NNE of Mandalay, Myanmar\n"
         "612 km from Bangkok · depth 10 km\n"
         "2026-12-12 14:03 Thai time (UTC+7)\n"
-        "https://earthquake.usgs.gov/earthquakes/eventpage/us7000pref"
+        "https://earthquake.usgs.gov/earthquakes/eventpage/us7000abcd"
     )
+
+
+def test_format_text_links_the_preferred_id_when_url_is_missing() -> None:
+    assert format_text(make_event(url=None)).endswith("/earthquakes/eventpage/us7000pref")
 
 
 def test_format_text_with_tsunami_flag_and_unknown_place_and_depth() -> None:
@@ -220,5 +224,5 @@ def test_format_text_with_tsunami_flag_and_unknown_place_and_depth() -> None:
         "USGS tsunami flag is set: check official tsunami warnings",
         "612 km from Bangkok · depth unknown",
         "2026-12-12 14:03 Thai time (UTC+7)",
-        "https://earthquake.usgs.gov/earthquakes/eventpage/us7000pref",
+        "https://earthquake.usgs.gov/earthquakes/eventpage/us7000abcd",
     ]

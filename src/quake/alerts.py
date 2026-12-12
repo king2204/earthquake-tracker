@@ -14,6 +14,8 @@ from quake.notify import Notifier, NotifyError
 
 log = logging.getLogger(__name__)
 
+BANGKOK = {"lat": 13.7563, "lon": 100.5018}  # alert center; alert texts say "km from Bangkok"
+
 CANDIDATES_SQL = """
     with center as (select st_setsrid(st_makepoint(%(lon)s, %(lat)s), 4326)::geography as geom)
     select e.event_id, e.preferred_id, e.time, e.mag, e.mag_type, e.place, e.depth_km,
@@ -41,11 +43,10 @@ def find_candidates(
     conn: psycopg.Connection, settings: Settings, channel: str, now: datetime
 ) -> list[AlertEvent]:
     """Stored quakes with type='earthquake', status<>'deleted', mag >= alert_min_magnitude, origin time
-    within alert_window_hours of `now`, within alert_radius_km of the alert center (ST_DWithin on
+    within alert_window_hours of `now`, within alert_radius_km of Bangkok (ST_DWithin on
     geography), and no alert_log row for this channel. Ordered by time."""
     params = {
-        "lon": settings.alert_center_lon,
-        "lat": settings.alert_center_lat,
+        **BANGKOK,
         "min_mag": settings.alert_min_magnitude,
         "since": now - timedelta(hours=settings.alert_window_hours),
         "now": now,
