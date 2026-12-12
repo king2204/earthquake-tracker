@@ -1,3 +1,145 @@
 # Earthquake Tracker
 
-Hourly USGS earthquake pipeline into Postgres/PostGIS, with alerts for big quakes near Thailand.
+[![CI](https://github.com/king2204/earthquake-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/king2204/earthquake-tracker/actions/workflows/ci.yml)
+
+Every hour, USGS earthquakes flow into Postgres/PostGIS; big ones near Thailand trigger Discord and LINE
+alerts, and a public Streamlit dashboard shows the rest.
+
+## What it does
+
+- **Ingests** earthquakes of magnitude 2.5 and above worldwide from the USGS FDSN event service every hour,
+  including later revisions and deletions, not just new events.
+- **Backfills** five years of history (2021-12 to 2026-12), one resumable month at a time.
+- **Alerts** on Discord and LINE for M5.0+ earthquakes within 1,500 km of Bangkok, once per event and channel.
+- **Shows** a Streamlit dashboard: headline numbers, a world map, earthquakes near Thailand, the magnitude
+  distribution and pipeline health, all in Thai time (UTC+7).
+- **Runs unattended** on GitHub Actions and Supabase free tiers, recording every run in the database.
+
+## Architecture
+
+```
+GitHub Actions (hourly, minute 17) ─> quake ingest ─> USGS FDSN /query (updatedafter watermark, paged)
+                                          │
+                                          ▼
+                      Postgres + PostGIS (local Docker → Supabase session pooler)
+                      earthquakes · event_aliases · earthquake_revisions · raw_events · ingest_runs · alert_log
+                                          │
+            quake alert ──────────────────┼─> Discord webhook + LINE push (M≥5, ≤1,500 km of Bangkok, once per event/channel)
+            Streamlit dashboard ──────────┘   (cached aggregate queries; map, near-Thailand, magnitude bins, pipeline health)
+```
+
+## Key decisions
+
+1. **Incremental by update time, not the summary feeds.** Why: feeds filter by origin time and miss revisions
+   and deletions, and `updatedafter` needs an explicit `starttime` (the default dropped 9 of 38 updates in a live test).
+2. **The watermark is the newest `updated` fetched, not stored.** Why: it advances even when every fetched event
+   is filtered out.
+3. **Scope: M ≥ 2.5 worldwide.** Why: 138,420 events for 2021-12 to 2026-12 fit the 500 MB free database;
+   all magnitudes (≈ 140k a year) would not.
+4. **USGS decides identity.** A row keeps the first preferred id it was stored under; a feature takes over a
+   stored row through a shared id only when the USGS `eventid` lookup says that row's id now belongs to it.
+   Why: preferred ids change (`us7000u5s8` now resolves to `aka2026ynkfsm`), but USGS also serves separate,
+   live events that list each other's ids. Merging on any shared id lost 3 real events in the backfill, which
+   the month-by-month check against `/count` caught.
+5. **Newer wins.** Why: writing only a newer `updated` makes overlapping windows and re-runs harmless.
+6. **Soft deletes.** Why: a deleted event stays as `status = 'deleted'` and drops out of alerts and analytics.
+7. **Raw GeoJSON for incremental runs only, kept 30 days.** Why: backfilled history can always be fetched from
+   USGS again.
+8. **Batch writes.** Why: two reads and one `executemany` transaction per batch, with alias and change logic in
+   pure, unit-tested functions.
+9. **Alerts only for quakes from the last 24 hours, once per event and channel.** Why: a backfill can never
+   alert, and LINE retry keys (deduped for 24 h) plus `alert_log` stop repeats.
+10. **Alert radius 1,500 km, not 1,000.** Why: the 2025-03-28 M7.7 that shook Bangkok struck 1,034 km away.
+    Over the last 5 years 1,000 km gives 61 M5+ alerts and no M6+ at all; 1,500 km gives 161 (about 3 a
+    month) including 10 M6+. Change it with `ALERT_RADIUS_KM`.
+11. **Supabase through the session pooler, PostGIS in schema `extensions`.** Why: the direct host is IPv6-only
+    and GitHub runners are IPv4-only.
+12. **Free-tier guardrails.** Why: cached dashboard queries (pooler egress counts toward 5 GB), 300 free LINE
+    pushes a month, cron at minute 17 because top-of-hour runs start late, and no keep-alive hack for GitHub's
+    60-day rule (see Runbook).
+
+## Tables
+
+| Table | Holds |
+|---|---|
+| `earthquakes` | One row per real-world event under its canonical id: PostGIS point, magnitude, depth, status, type, USGS `updated` time. |
+| `event_aliases` | Every USGS preferred id an event has had, pointing at its row. |
+| `earthquake_revisions` | One row per accepted version of an event (magnitude, depth, status, place). |
+| `raw_events` | Raw GeoJSON from incremental runs, pruned after 30 days. |
+| `ingest_runs` | One row per run: mode, window, status, counts, the watermark (`max_updated_seen`) and any error. |
+| `alert_log` | Alerts sent, at most one per event and channel. |
+| `schema_migrations` | Migration files already applied. |
+
+## Quickstart
+
+Needs Docker and [uv](https://docs.astral.sh/uv/).
+
+```bash
+docker compose up -d                  # PostGIS on 127.0.0.1:54329
+uv sync
+cp .env.example .env
+uv run quake migrate
+uv run quake backfill --start 2021-12-01 --end 2026-12-13   # resumable: re-run to continue
+uv run quake ingest
+uv run quake alert --dry-run
+uv run --env-file .env streamlit run dashboard/app.py
+```
+
+The `quake` commands read `.env` themselves; the dashboard takes `DATABASE_URL` from the environment (hence
+`--env-file`) or from `.streamlit/secrets.toml`.
+
+## Running tests
+
+Integration tests need a disposable PostGIS database whose name contains `test`; its `public` schema is
+rebuilt at the start of every session.
+
+```bash
+docker compose exec db createdb -U quake quake_test
+export TEST_DATABASE_URL=postgresql://quake:quake@127.0.0.1:54329/quake_test
+uv run pytest --cov=quake --cov-report=term-missing
+uv run ruff check . && uv run ruff format --check .
+```
+
+Without `TEST_DATABASE_URL` the database tests are skipped locally and fail in CI.
+
+## Deploy
+
+1. **Supabase.** Create a free project and copy its **Session pooler** connection string (port 5432).
+   `quake migrate` installs PostGIS into schema `extensions`, where Supabase expects extensions.
+2. **GitHub secrets.** `cp .env.deploy.example .env.deploy`, fill in the Supabase pooler URL and the
+   Discord/LINE credentials, then `gh secret set -f .env.deploy`. `.env.deploy` is gitignored.
+3. **Load history.** Run the Backfill workflow (`gh workflow run backfill.yml -f start=2021-12-01
+   -f end=2026-12-13`) or run `quake backfill` locally with `DATABASE_URL` pointing at the pooler. The
+   Ingest workflow then runs every hour; `gh workflow run ingest.yml` starts one now.
+4. **Read-only role.** In the Supabase SQL editor, run the `dashboard_ro` snippet at the end of
+   `migrations/001_init.sql` with your own password. Through the pooler its username is
+   `dashboard_ro.<project-ref>`.
+5. **Streamlit Community Cloud.** New app → this repository, entrypoint `dashboard/app.py` (Cloud installs
+   `dashboard/requirements.txt`). Under Advanced settings choose Python 3.12 and add the secret
+   `DATABASE_URL = "postgresql://dashboard_ro.<project-ref>:<password>@<pooler-host>:5432/postgres"`.
+
+## Runbook
+
+- **Hourly runs stopped.** GitHub disables scheduled workflows in public repositories after 60 days without
+  repository activity, and emails whoever last edited the cron. Re-enable with `gh workflow enable ingest.yml`.
+- **Database unreachable.** Supabase pauses inactive free projects. Restore the project in the Supabase
+  dashboard; the next run picks up from its watermark.
+- **A run failed.** Failed runs are recorded in `ingest_runs` with their error and listed under Pipeline
+  health on the dashboard; the Actions log has the full traceback. Writes are idempotent, so re-running
+  (`gh workflow run ingest.yml`) is safe.
+
+## Insights
+
+<!-- insights:start -->
+_The numbers are filled in from `uv run quake insights` after the 5-year backfill._
+<!-- insights:end -->
+
+## Limitations
+
+- Catalog completeness is uneven by region: M2.5 is far more complete for US networks than elsewhere, so
+  counts compare poorly across regions.
+- The magnitude-revision insight needs at least 7 days of hourly history.
+
+## License
+
+[MIT](LICENSE)
