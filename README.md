@@ -5,6 +5,8 @@
 Every hour, USGS earthquakes flow into Postgres/PostGIS; big ones near Thailand trigger Discord and LINE
 alerts, and a public Streamlit dashboard shows the rest.
 
+![Dashboard: headline numbers, world map, earthquakes near Thailand, magnitude distribution, pipeline health](docs/demo.gif)
+
 ## What it does
 
 - **Ingests** earthquakes of magnitude 2.5 and above worldwide from the USGS FDSN event service every hour,
