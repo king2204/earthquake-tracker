@@ -1,0 +1,54 @@
+{
+ "type": "FeatureCollection",
+ "metadata": {
+  "generated": 1797047106000,
+  "url": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=2026-11-01&endtime=2026-12-01&minmagnitude=4.5&orderby=time-asc&limit=200",
+  "title": "USGS Earthquakes",
+  "status": 200,
+  "api": "2.9.0",
+  "limit": 200,
+  "offset": 1
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "mag": 6,
+    "place": "164 km NW of Port-Olry, Vanuatu",
+    "time": 1793533624007,
+    "updated": 1795243451652,
+    "tz": null,
+    "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000tupl",
+    "detail": "https://earthquake.usgs.gov/fdsnws/event/1/query?eventid=us7000tupl&format=geojson",
+    "felt": 0,
+    "cdi": 1,
+    "mmi": 4.16,
+    "alert": "green",
+    "status": "reviewed",
+    "tsunami": 0,
+    "sig": 554,
+    "net": "us",
+    "code": "7000tupl",
+    "ids": ",us7000tupl,usauto7000tupl,attntneh,",
+    "sources": ",us,usauto,at,",
+    "types": ",dyfi,ground-failure,internal-moment-tensor,internal-origin,losspager,moment-tensor,origin,phase-data,shakemap,",
+    "nst": 84,
+    "dmin": 6.495,
+    "rms": 0.65,
+    "gap": 67,
+    "magType": "mww",
+    "type": "earthquake",
+    "title": "M 6.0 - 164 km NW of Port-Olry, Vanuatu"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     165.8237,
+     -14.1881,
+     12
+    ]
+   },
+   "id": "us7000tupl"
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+[project]
+name = "earthquake-tracker"
+version = "0.1.0"
+description = "Hourly USGS earthquake pipeline into Postgres/PostGIS, with alerts for big quakes near Thailand"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "requests>=2.32",
+]
+
+[project.scripts]
+quake = "quake.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "responses>=0.25",
+    "ruff>=0.8",
+]
+dashboard = [
+    "pandas>=2.2",
+    "plotly>=5.24",
+    "streamlit>=1.40",
+]
+
+[tool.uv]
+default-groups = ["dev", "dashboard"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quake"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = ["integration: needs a PostGIS database in TEST_DATABASE_URL"]
+
+[tool.coverage.run]
+source = ["quake"]
