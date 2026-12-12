@@ -91,8 +91,4 @@ create table alert_log (
     primary key (event_id, channel)
 );
 
--- Read-only role for the dashboard. Run once by hand on Supabase with your own password:
---   create role dashboard_ro login password '<strong password>';
---   grant usage on schema public, extensions to dashboard_ro;
---   grant select on all tables in schema public to dashboard_ro;
--- Through the Supabase pooler the username is dashboard_ro.<project-ref>.
+-- The read-only dashboard role is created by hand on Supabase: see README, Deploy.

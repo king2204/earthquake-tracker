@@ -53,9 +53,12 @@ GitHub Actions (hourly, minute 17) ─> quake ingest ─> USGS FDSN /query (upda
    alert, and LINE retry keys (deduped for 24 h) plus `alert_log` stop repeats.
 10. **Alert radius 1,500 km, not 1,000.** Why: the 2025-03-28 M7.7 that shook Bangkok struck 1,034 km away.
     Over the last 5 years 1,000 km gives 61 M5+ alerts and no M6+ at all; 1,500 km gives 161 (about 3 a
-    month) including 10 M6+. Change it with `ALERT_RADIUS_KM`.
+    month) including 10 M6+. Change it with `ALERT_RADIUS_KM`. The dashboard's Near Thailand panel and
+    insight 3 keep the 1,000 km of the project brief, so a quake 1,000–1,500 km away can alert without
+    showing there.
 11. **Supabase through the session pooler, PostGIS in schema `extensions`.** Why: the direct host is IPv6-only
-    and GitHub runners are IPv4-only.
+    and GitHub runners are IPv4-only. Every table has row level security, so Supabase's public REST API
+    cannot touch the data.
 12. **Free-tier guardrails.** Why: cached dashboard queries (pooler egress counts toward 5 GB), 300 free LINE
     pushes a month, cron at minute 17 because top-of-hour runs start late, and no keep-alive hack for GitHub's
     60-day rule (see Runbook).
@@ -113,9 +116,19 @@ Without `TEST_DATABASE_URL` the database tests are skipped locally and fail in C
 3. **Load history.** Run the Backfill workflow (`gh workflow run backfill.yml -f start=2021-12-01
    -f end=2026-12-13`) or run `quake backfill` locally with `DATABASE_URL` pointing at the pooler. The
    Ingest workflow then runs every hour; `gh workflow run ingest.yml` starts one now.
-4. **Read-only role.** In the Supabase SQL editor, run the `dashboard_ro` snippet at the end of
-   `migrations/001_init.sql` with your own password. Through the pooler its username is
-   `dashboard_ro.<project-ref>`.
+4. **Read-only role.** In the Supabase SQL editor, with your own password:
+
+   ```sql
+   create role dashboard_ro login password '<strong password>';
+   grant usage on schema public, extensions to dashboard_ro;
+   grant select on earthquakes, ingest_runs to dashboard_ro;
+   create policy dashboard_read on earthquakes for select to dashboard_ro using (true);
+   create policy dashboard_read on ingest_runs for select to dashboard_ro using (true);
+   ```
+
+   Every table has row level security (migration 002), so the project's REST API (the `anon` key) can
+   neither read nor write them; the dashboard reads only these two tables. Through the pooler its username
+   is `dashboard_ro.<project-ref>`.
 5. **Streamlit Community Cloud.** New app → this repository, entrypoint `dashboard/app.py` (Cloud installs
    `dashboard/requirements.txt`). Under Advanced settings choose Python 3.12 and add the secret
    `DATABASE_URL = "postgresql://dashboard_ro.<project-ref>:<password>@<pooler-host>:5432/postgres"`.
@@ -143,7 +156,7 @@ Without `TEST_DATABASE_URL` the database tests are skipped locally and fail in C
   events, which led to decision 4.
 - **Idempotent ingest.** A second hourly run right after the first fetches only the 15-minute overlap and
   changes nothing.
-- **Tests.** 173 tests (unit, PostGIS integration, Streamlit AppTest) cover 99% of `src/quake`; CI runs them
+- **Tests.** 175 tests (unit, PostGIS integration, Streamlit AppTest) cover 99% of `src/quake`; CI runs them
   against a PostGIS service container.
 
 ## Insights
