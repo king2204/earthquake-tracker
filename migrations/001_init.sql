@@ -35,7 +35,8 @@ create index earthquakes_geom_idx on earthquakes using gist (geom);
 create index earthquakes_time_idx on earthquakes (time desc);
 create index earthquakes_mag_idx on earthquakes (mag);
 
--- Every USGS id we have seen for an event, pointing at its canonical row.
+-- Every USGS preferred id an event has had, pointing at its canonical row. Other associated ids stay in
+-- earthquakes.ids only: USGS sometimes lists one live event's id inside another event's ids.
 create table event_aliases (
     alias_id text primary key,
     event_id text not null references earthquakes (event_id) on delete cascade
