@@ -1,0 +1,54 @@
+name: Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: First day to load (YYYY-MM-DD)
+        required: true
+        type: string
+      end:
+        description: Day after the last day to load (YYYY-MM-DD)
+        required: true
+        type: string
+      force:
+        description: Reload months that already succeeded
+        type: boolean
+        default: false
+
+# Shared with ingest.yml so two writers never overlap.
+concurrency:
+  group: quake-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install runtime dependencies only
+        run: uv sync --locked --no-default-groups
+      - name: Migrate
+        run: uv run --no-sync quake migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Backfill
+        # Inputs arrive as environment variables, never spliced into the script.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          START: ${{ inputs.start }}
+          END: ${{ inputs.end }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          args=(--start "$START" --end "$END")
+          if [ "$FORCE" = "true" ]; then
+            args+=(--force)
+          fi
+          uv run --no-sync quake backfill "${args[@]}"

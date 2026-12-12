@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # No POSTGRES_DB: the image would preinstall PostGIS into that database's public schema, which
+        # the test fixture drops. The migration installs PostGIS into schema `extensions` instead.
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: quake
+          POSTGRES_PASSWORD: quake
+        ports:
+          - 5432:5432
+        # Over TCP: during first-start initialisation the server only listens on its Unix socket.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U quake -d quake"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://quake:quake@localhost:5432/quake_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Create the test database
+        run: psql postgresql://quake:quake@localhost:5432/quake -c "create database quake_test"
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest --cov=quake --cov-report=term-missing --cov-fail-under=80

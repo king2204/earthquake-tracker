@@ -1,0 +1,45 @@
+name: Ingest
+
+on:
+  schedule:
+    - cron: "17 * * * *" # minute 17: runs queued at the top of the hour start late
+  workflow_dispatch:
+
+# Shared with backfill.yml so two writers never overlap. A newer queued run replaces an older queued one.
+concurrency:
+  group: quake-db
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install runtime dependencies only
+        run: uv sync --locked --no-default-groups
+      - name: Migrate
+        run: uv run --no-sync quake migrate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Ingest
+        run: uv run --no-sync quake ingest
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      - name: Alert
+        run: uv run --no-sync quake alert
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+      - name: Prune raw events older than 30 days
+        run: uv run --no-sync quake prune-raw
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
