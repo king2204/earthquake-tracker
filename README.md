@@ -22,7 +22,7 @@ alerts, and a public Streamlit dashboard shows the rest.
 ## Architecture
 
 ```
-GitHub Actions (hourly, minute 17) ─> quake ingest ─> USGS FDSN /query (updatedafter watermark, paged)
+GitHub Actions (hourly, minute 23) ─> quake ingest ─> USGS FDSN /query (updatedafter watermark, paged)
                                           │
                                           ▼
                       Postgres + PostGIS (local Docker → Supabase session pooler)
@@ -62,7 +62,7 @@ GitHub Actions (hourly, minute 17) ─> quake ingest ─> USGS FDSN /query (upda
     and GitHub runners are IPv4-only. Every table has row level security, so Supabase's public REST API
     cannot touch the data.
 12. **Free-tier guardrails.** Why: cached dashboard queries (pooler egress counts toward 5 GB), 300 free LINE
-    pushes a month, cron at minute 17 because top-of-hour runs start late, and no keep-alive hack for GitHub's
+    pushes a month, cron at minute 23 because top-of-hour runs start late, and no keep-alive hack for GitHub's
     60-day rule (see Runbook).
 
 ## Tables

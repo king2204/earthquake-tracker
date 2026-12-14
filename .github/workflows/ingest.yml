@@ -2,8 +2,8 @@ name: Ingest
 
 on:
   schedule:
-    # Minute 17, every hour (UTC). Top-of-the-hour runs are queued behind everyone else's and start late.
-    - cron: "17 * * * *"
+    # Minute 23, every hour (UTC). Top-of-the-hour runs are queued behind everyone else's and start late.
+    - cron: "23 * * * *"
   workflow_dispatch:
 
 # Shared with backfill.yml so two writers never overlap. A newer queued run replaces an older queued one.
