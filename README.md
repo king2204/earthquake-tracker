@@ -5,6 +5,8 @@
 Every hour, USGS earthquakes flow into Postgres/PostGIS; big ones near Thailand trigger Discord and LINE
 alerts, and a public Streamlit dashboard shows the rest.
 
+**Live dashboard: https://earthquake-tracker-th.streamlit.app**
+
 ![Dashboard: headline numbers, world map, earthquakes near Thailand, magnitude distribution, pipeline health](docs/demo.gif)
 
 ## What it does
